@@ -57,7 +57,7 @@
 </header>
 <main>
   <form id="form">
-    <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off" autofocus>
+    <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off">
     <button type="submit">Suchen</button>
   </form>
   <div class="opts">
@@ -90,7 +90,7 @@
 </main>
 
 <script>
-const VERSION = "0.9";
+const VERSION = "1.0";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -284,7 +284,7 @@ function render() {
 qInput.addEventListener("input", render);
 function openSelected() {
   const out = document.getElementById("out");
-  if (!qInput.value.trim()) { out.innerHTML = '<div class="box"><p>Bitte zuerst einen Suchbegriff eingeben.</p></div>'; qInput.focus(); return; }
+  if (!qInput.value.trim()) { out.innerHTML = '<div class="box"><p>Bitte zuerst einen Suchbegriff eingeben.</p></div>'; return; }
   addHist(qInput.value.trim());
   const shops = ALL.filter(x => selected.has(x.id));
   if (!shops.length) { out.innerHTML = '<div class="box"><p>Bitte unten mindestens einen Shop ankreuzen.</p></div>'; return; }
@@ -301,7 +301,7 @@ function openSelected() {
   out.innerHTML = html + "</div>";
   out.scrollIntoView({ behavior: "smooth" });
 }
-document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); render(); openSelected(); });
+document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); qInput.blur(); if (document.activeElement) document.activeElement.blur(); render(); openSelected(); });
 document.getElementById("openAll").addEventListener("click", openSelected);
 document.getElementById("selAll").addEventListener("click", () => { selected = new Set(ALL.map(s => s.id)); save(); render(); });
 document.getElementById("selNone").addEventListener("click", () => { selected = new Set(); save(); render(); });
