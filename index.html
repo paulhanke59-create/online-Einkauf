@@ -66,8 +66,8 @@
       <input type="number" id="maxp" inputmode="numeric" min="0" placeholder="z. B. 100">
     </label>
   </div>
-  <details class="filters" id="filters"><summary id="fsum">Filter: Art, Farbe, Material</summary><div id="fbody"></div>
-    <p class="hint" style="margin:10px 0 0">Die Auswahl wird als Suchwörter angehängt. Die Größe wählst du danach im Shop selbst, das lässt sich über den Link nicht zuverlässig vorgeben.</p>
+  <details class="filters" id="filters" open><summary id="fsum">Kategorie &amp; Filter</summary><div id="fbody"></div>
+    <p class="hint" style="margin:10px 0 0">Die Auswahl wird als Suchwörter angehängt (bei der Kategorie zählt der zuletzt gewählte Punkt). Die Größe wählst du danach im Shop selbst, das lässt sich über den Link nicht zuverlässig vorgeben.</p>
   </details>
   <div class="chips" id="history"></div>
   <p class="hint">Kreuze an, wo gesucht werden soll (Shops und Herren/Damen/Kinder). „Suchen“ öffnet alle angekreuzten Shops, ein Tipp auf einen Shop-Namen nur diesen.</p>
@@ -85,7 +85,7 @@
 </main>
 
 <script>
-const VERSION = "0.6";
+const VERSION = "0.7";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -134,16 +134,59 @@ const list = document.getElementById("list");
 const whoCbs = [...document.querySelectorAll(".whoCb")];
 const maxpIn = document.getElementById("maxp");
 const FILTERS = [
-  { id: "art", name: "Art", single: true, items: ["Pullover","Rollkragenpullover","Strickjacke","Jacke","Mantel","Hemd","T-Shirt","Hose","Jeans","Kleid","Schuhe","Sneaker"] },
   { id: "farbe", name: "Farbe", items: ["Schwarz","Blau","Dunkelblau","Grau","Weiß","Grün","Rot","Braun","Beige"] },
   { id: "material", name: "Material", items: ["Wolle","Baumwolle","Kaschmir","Merino","Leder","Leinen"] },
 ];
+const TREE = {
+  "Bekleidung": {
+    "Oberteile": ["Pullover","Rollkragenpullover","Strickjacke","Sweatshirt","Hemd","T-Shirt","Poloshirt"],
+    "Jacken & Mäntel": ["Jacke","Winterjacke","Mantel","Weste","Regenjacke"],
+    "Hosen": ["Jeans","Chino","Jogginghose","Shorts","Anzughose"],
+    "Kleider & Röcke": ["Kleid","Rock"],
+    "Unterwäsche & Socken": ["Unterwäsche","Socken","Schlafanzug"],
+    "Sportbekleidung": ["Sporthose","Funktionsshirt","Laufjacke"]
+  },
+  "Schuhe": ["Sneaker","Stiefel","Boots","Business-Schuhe","Sandalen","Laufschuhe","Hausschuhe"],
+  "Accessoires": {
+    "Taschen": ["Rucksack","Handtasche","Umhängetasche","Reisetasche"],
+    "Mützen, Schals & Handschuhe": ["Mütze","Schal","Handschuhe"],
+    "Gürtel": null, "Uhren": null, "Schmuck": null, "Sonnenbrillen": null, "Portemonnaie": null
+  }
+};
+function nodeAt(path) {
+  let n = TREE;
+  for (const k of path) { n = Array.isArray(n) ? null : (n ? n[k] : null); if (n === undefined) return null; }
+  return n;
+}
+function childrenOf(path) {
+  const n = path.length ? nodeAt(path) : TREE;
+  if (!n) return [];
+  return Array.isArray(n) ? n : Object.keys(n);
+}
 let fsel = {};
 try { fsel = JSON.parse(localStorage.getItem("onlineEinkauf.filters")) || {}; } catch (e) {}
 function fSave() { try { localStorage.setItem("onlineEinkauf.filters", JSON.stringify(fsel)); } catch (e) {} }
-function fWords() { return FILTERS.flatMap(g => fsel[g.id] || []); }
+function artWord() { const p = fsel.art || []; return p.length ? p[p.length - 1] : ""; }
+function fWords() { return [artWord(), ...FILTERS.flatMap(g => fsel[g.id] || [])].filter(Boolean); }
 function renderFilters() {
   const body = document.getElementById("fbody"); body.innerHTML = "";
+  const path = fsel.art || [];
+  const tw = document.createElement("div"); tw.className = "fgroup";
+  tw.innerHTML = "<b>Was suchst du?</b>";
+  const crumb = document.createElement("div"); crumb.className = "fchips"; crumb.style.marginBottom = "6px";
+  const mk = (txt, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "fchip" + (on ? " on" : ""); b.textContent = txt; b.addEventListener("click", fn); return b; };
+  crumb.append(mk("Alles", path.length === 0, () => { fsel.art = []; fSave(); renderFilters(); render(); }));
+  path.forEach((k, i) => crumb.append(mk(k, i === path.length - 1, () => { fsel.art = path.slice(0, i + 1); fSave(); renderFilters(); render(); })));
+  tw.append(crumb);
+  const kids = childrenOf(path);
+  if (kids.length) {
+    const lbl = document.createElement("div"); lbl.className = "hint"; lbl.style.margin = "0 0 4px";
+    lbl.textContent = path.length ? "Weiter eingrenzen:" : "Wähle einen Bereich:";
+    const row = document.createElement("div"); row.className = "fchips";
+    kids.forEach(k => row.append(mk(k, false, () => { fsel.art = [...path, k]; fSave(); renderFilters(); render(); })));
+    tw.append(lbl, row);
+  }
+  body.append(tw);
   for (const g of FILTERS) {
     const wrap = document.createElement("div"); wrap.className = "fgroup";
     wrap.innerHTML = "<b>" + g.name + "</b>";
@@ -161,7 +204,7 @@ function renderFilters() {
     wrap.append(row); body.append(wrap);
   }
   const n = fWords().length;
-  document.getElementById("fsum").textContent = "Filter: Art, Farbe, Material" + (n ? " (" + n + " gewählt)" : "");
+  document.getElementById("fsum").textContent = "Kategorie & Filter" + (n ? " (" + n + " gewählt)" : "");
 }
 function whoList() { const l = whoCbs.filter(c => c.checked).map(c => c.value); return l.length ? l : [""]; }
 function fullQuery(who) {
