@@ -85,7 +85,7 @@
 </main>
 
 <script>
-const VERSION = "0.7";
+const VERSION = "0.8";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -158,10 +158,17 @@ function nodeAt(path) {
   for (const k of path) { n = Array.isArray(n) ? null : (n ? n[k] : null); if (n === undefined) return null; }
   return n;
 }
+// Was bei reiner Herren-Auswahl nicht vorgeschlagen wird
+const NOT_FOR_MEN = ["Kleider & Röcke","Kleid","Rock","Handtasche","Strumpfhose"];
+function menOnly() {
+  const w = whoCbs.filter(c => c.checked).map(c => c.value);
+  return w.includes("Herren") && !w.includes("Damen");
+}
 function childrenOf(path) {
   const n = path.length ? nodeAt(path) : TREE;
   if (!n) return [];
-  return Array.isArray(n) ? n : Object.keys(n);
+  const list = Array.isArray(n) ? n : Object.keys(n);
+  return menOnly() ? list.filter(k => !NOT_FOR_MEN.includes(k)) : list;
 }
 let fsel = {};
 try { fsel = JSON.parse(localStorage.getItem("onlineEinkauf.filters")) || {}; } catch (e) {}
@@ -220,7 +227,10 @@ function buildUrl(shop, who) {
 // Einstellungen merken
 const SKEY = "onlineEinkauf.settings";
 try { const st = JSON.parse(localStorage.getItem(SKEY)) || {}; (st.who || []).forEach(w => { const c = whoCbs.find(x => x.value === w); if (c) c.checked = true; }); maxpIn.value = st.maxp || ""; } catch (e) {}
-function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify({ who: whoCbs.filter(c => c.checked).map(c => c.value), maxp: maxpIn.value })); } catch (e) {} render(); }
+function cleanPath() {
+  if (menOnly() && (fsel.art || []).some(k => NOT_FOR_MEN.includes(k))) { fsel.art = []; fSave(); }
+}
+function saveSettings() { cleanPath(); renderFilters(); try { localStorage.setItem(SKEY, JSON.stringify({ who: whoCbs.filter(c => c.checked).map(c => c.value), maxp: maxpIn.value })); } catch (e) {} render(); }
 whoCbs.forEach(el => el.addEventListener("change", saveSettings));
 maxpIn.addEventListener("input", saveSettings);
 
@@ -281,6 +291,7 @@ document.getElementById("selNone").addEventListener("click", () => { selected = 
 
 render();
 renderHist();
+cleanPath();
 renderFilters();
 </script>
 </body>
