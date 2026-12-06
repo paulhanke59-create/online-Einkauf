@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>online Einkauf</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1d2733; --muted:#6b7785; --accent:#0a7d5a; --line:#dde3e9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--accent); color:#fff; padding:16px 16px 14px; position:relative; }
+  header h1 { margin:0; font-size:1.3rem; }
+  header p { margin:4px 0 0; font-size:.85rem; opacity:.9; }
+  .version { position:absolute; top:10px; right:12px; font-size:.75rem; opacity:.85; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  form { display:flex; gap:8px; }
+  input[type=search] { flex:1; font-size:1.05rem; padding:12px; border:1px solid var(--line); border-radius:10px; min-width:0; }
+  button { font-size:1rem; padding:12px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  .hint { color:var(--muted); font-size:.85rem; margin:8px 2px 16px; }
+  .group { margin:18px 0 6px; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .shops { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .shop { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .shop a { flex:1; color:var(--ink); text-decoration:none; font-weight:600; }
+  .shop a.disabled { pointer-events:none; opacity:.4; }
+  .shop input { width:18px; height:18px; }
+  .shop small { display:block; font-weight:400; color:var(--muted); font-size:.72rem; }
+  .actions { margin-top:16px; display:flex; gap:8px; flex-wrap:wrap; }
+  .actions button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .note { margin-top:22px; font-size:.8rem; color:var(--muted); border-top:1px solid var(--line); padding-top:12px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="version" id="version"></span>
+  <h1>online Einkauf</h1>
+  <p>Einmal eingeben, in allen Shops suchen.</p>
+</header>
+<main>
+  <form id="form">
+    <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off" autofocus>
+    <button type="submit">Los</button>
+  </form>
+  <p class="hint">Tippe einen Shop an, um dort direkt die fertige Suche zu öffnen. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
+
+  <div id="list"></div>
+
+  <div class="actions">
+    <button type="button" id="openAll">Alle gewählten öffnen</button>
+    <button type="button" id="selAll" class="secondary">Alle wählen</button>
+    <button type="button" id="selNone" class="secondary">Keine wählen</button>
+  </div>
+
+  <p class="note">Aktuell öffnet die App die Suche im jeweiligen Shop. Eine Liste mit Preisen direkt in der App folgt mit Variante B.
+  Beim Öffnen mehrerer Shops auf einmal muss der Browser Pop-ups für diese Seite erlauben.</p>
+</main>
+
+<script>
+const VERSION = "0.1";
+document.getElementById("version").textContent = "v" + VERSION;
+
+// {q} wird durch den URL-kodierten Suchbegriff ersetzt
+const GROUPS = [
+  { name: "Preisvergleich", shops: [
+    { id: "idealo",  name: "idealo",          note: "Preise vieler Shops", url: "https://www.idealo.de/preisvergleich/MainSearchProductCategory.html?q={q}" },
+    { id: "google",  name: "Google Shopping", note: "Preise vieler Shops", url: "https://www.google.de/search?tbm=shop&q={q}" },
+    { id: "billiger",name: "billiger.de",     note: "Preise vieler Shops", url: "https://www.billiger.de/search?searchstring={q}" },
+  ]},
+  { name: "Mode", shops: [
+    { id: "zalando", name: "Zalando",    url: "https://www.zalando.de/catalog/?q={q}" },
+    { id: "aboutyou",name: "About You",  url: "https://www.aboutyou.de/suche?term={q}" },
+    { id: "otto",    name: "Otto",       url: "https://www.otto.de/suche/{q}/" },
+    { id: "hm",      name: "H&M",        url: "https://www2.hm.com/de_de/search-results.html?q={q}" },
+    { id: "breuninger", name: "Breuninger", url: "https://www.breuninger.com/de/suche/?q={q}" },
+  ]},
+  { name: "Allgemein", shops: [
+    { id: "amazon",  name: "Amazon",     url: "https://www.amazon.de/s?k={q}" },
+    { id: "ebay",    name: "eBay",       url: "https://www.ebay.de/sch/i.html?_nkw={q}" },
+    { id: "kaufland",name: "Kaufland",   url: "https://www.kaufland.de/s/?search_value={q}" },
+    { id: "mediamarkt", name: "MediaMarkt", url: "https://www.mediamarkt.de/de/search.html?query={q}" },
+    { id: "saturn",  name: "Saturn",     url: "https://www.saturn.de/de/search.html?query={q}" },
+  ]},
+];
+
+const ALL = GROUPS.flatMap(g => g.shops);
+const KEY = "onlineEinkauf.shops";
+let selected;
+try { selected = new Set(JSON.parse(localStorage.getItem(KEY)) || ALL.map(s => s.id)); }
+catch (e) { selected = new Set(ALL.map(s => s.id)); }
+
+const qInput = document.getElementById("q");
+const list = document.getElementById("list");
+
+function buildUrl(shop) {
+  return shop.url.replace("{q}", encodeURIComponent(qInput.value.trim()));
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify([...selected])); } catch (e) {} }
+
+function render() {
+  list.innerHTML = "";
+  const hasQuery = qInput.value.trim() !== "";
+  for (const g of GROUPS) {
+    const h = document.createElement("div");
+    h.className = "group"; h.textContent = g.name;
+    const grid = document.createElement("div");
+    grid.className = "shops";
+    for (const s of g.shops) {
+      const box = document.createElement("div"); box.className = "shop";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = selected.has(s.id);
+      cb.addEventListener("change", () => { cb.checked ? selected.add(s.id) : selected.delete(s.id); save(); });
+      const a = document.createElement("a");
+      a.target = "_blank"; a.rel = "noopener";
+      a.href = hasQuery ? buildUrl(s) : "#";
+      if (!hasQuery) a.classList.add("disabled");
+      a.innerHTML = s.name + (s.note ? "<small>" + s.note + "</small>" : "");
+      box.append(cb, a); grid.append(box);
+    }
+    list.append(h, grid);
+  }
+}
+
+qInput.addEventListener("input", render);
+document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); render(); });
+document.getElementById("openAll").addEventListener("click", () => {
+  if (!qInput.value.trim()) { qInput.focus(); return; }
+  ALL.filter(s => selected.has(s.id)).forEach(s => window.open(buildUrl(s), "_blank", "noopener"));
+});
+document.getElementById("selAll").addEventListener("click", () => { selected = new Set(ALL.map(s => s.id)); save(); render(); });
+document.getElementById("selNone").addEventListener("click", () => { selected = new Set(); save(); render(); });
+
+render();
+</script>
+</body>
+</html>
