@@ -11,7 +11,7 @@
   header { background:var(--accent); color:#fff; padding:16px 16px 14px; position:relative; }
   header h1 { margin:0; font-size:1.3rem; }
   header p { margin:4px 0 0; font-size:.85rem; opacity:.9; }
-  .version { position:absolute; top:10px; right:12px; font-size:.75rem; opacity:.85; }
+  .version { position:absolute; top:6px; right:8px; font-size:.8rem; opacity:.9; background:rgba(255,255,255,.18); border:0; color:#fff; padding:6px 10px; border-radius:8px; cursor:pointer; }
   main { max-width:720px; margin:0 auto; padding:16px; }
   form { display:flex; gap:8px; }
   input[type=search] { flex:1; font-size:1.05rem; padding:12px; border:1px solid var(--line); border-radius:10px; min-width:0; }
@@ -31,7 +31,7 @@
 </head>
 <body>
 <header>
-  <span class="version" id="version"></span>
+  <button type="button" class="version" id="version" title="Tippen zum Aktualisieren"></button>
   <h1>online Einkauf</h1>
   <p>Einmal eingeben, in allen Shops suchen.</p>
 </header>
@@ -55,8 +55,19 @@
 </main>
 
 <script>
-const VERSION = "0.2";
-document.getElementById("version").textContent = "v" + VERSION;
+const VERSION = "0.3";
+const vBtn = document.getElementById("version");
+vBtn.textContent = "v" + VERSION + " \u21bb";
+vBtn.addEventListener("click", async () => {
+  try {
+    if ("caches" in window) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+    if (navigator.serviceWorker) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
+  } catch (e) {}
+  // Neu laden mit Cache-Umgehung per Zeitstempel in der URL
+  const u = new URL(location.href);
+  u.searchParams.set("v", Date.now());
+  location.replace(u.toString());
+});
 
 // {q} wird durch den URL-kodierten Suchbegriff ersetzt
 const GROUPS = [
