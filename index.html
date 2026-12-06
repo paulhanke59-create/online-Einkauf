@@ -18,7 +18,10 @@
   button { font-size:1rem; padding:12px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
   .opts { display:flex; gap:8px; margin:10px 0 0; flex-wrap:wrap; }
   .opts select, .opts input { font-size:.95rem; padding:9px; border:1px solid var(--line); border-radius:10px; background:#fff; min-width:0; }
-  .opts input { width:110px; }
+  .opts input[type=number] { width:110px; }
+  .who { display:flex; gap:8px; }
+  .tick { flex-direction:row !important; align-items:center; gap:6px !important; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:.95rem !important; color:var(--ink) !important; }
+  .tick input { width:18px; height:18px; }
   .opts label { font-size:.75rem; color:var(--muted); display:flex; flex-direction:column; gap:2px; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
   .chip { background:#fff; color:var(--accent); border:1px solid var(--accent); border-radius:16px; padding:6px 12px; font-size:.85rem; }
@@ -47,23 +50,22 @@
     <button type="submit">Suchen</button>
   </form>
   <div class="opts">
-    <label>Für wen
-      <select id="who"><option value="">egal</option><option>Herren</option><option>Damen</option><option>Kinder</option></select>
-    </label>
-    <label>Max. Preis € (Google Shopping)
+    <div class="who">
+      <label class="tick"><input type="checkbox" class="whoCb" value="Herren"> Herren</label>
+      <label class="tick"><input type="checkbox" class="whoCb" value="Damen"> Damen</label>
+      <label class="tick"><input type="checkbox" class="whoCb" value="Kinder"> Kinder</label>
+    </div>
+    <label>Max. Preis € (nur Google Shopping)
       <input type="number" id="maxp" inputmode="numeric" min="0" placeholder="z. B. 100">
-    </label>
-    <label>„Suchen“ öffnet
-      <select id="mainShop"><option value="idealo">idealo</option><option value="google">Google Shopping</option><option value="billiger">billiger.de</option></select>
     </label>
   </div>
   <div class="chips" id="history"></div>
-  <p class="hint">„Suchen“ öffnet den gewählten Preisvergleich. Mit einem Tipp auf einen Shop öffnest du dort die fertige Suche. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
+  <p class="hint">Kreuze an, wo gesucht werden soll (Shops und Herren/Damen/Kinder). „Suchen“ öffnet alle angekreuzten Shops, ein Tipp auf einen Shop-Namen nur diesen.</p>
 
   <div id="list"></div>
 
   <div class="actions">
-    <button type="button" id="openAll">Alle gewählten öffnen</button>
+    <button type="button" id="openAll">Gewählte öffnen</button>
     <button type="button" id="selAll" class="secondary">Alle wählen</button>
     <button type="button" id="selNone" class="secondary">Keine wählen</button>
   </div>
@@ -73,7 +75,7 @@
 </main>
 
 <script>
-const VERSION = "0.4";
+const VERSION = "0.5";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -111,32 +113,32 @@ const GROUPS = [
 ];
 
 const ALL = GROUPS.flatMap(g => g.shops);
-const KEY = "onlineEinkauf.shops";
+const KEY = "onlineEinkauf.shops2";
 let selected;
-try { selected = new Set(JSON.parse(localStorage.getItem(KEY)) || ALL.map(s => s.id)); }
-catch (e) { selected = new Set(ALL.map(s => s.id)); }
+try { selected = new Set(JSON.parse(localStorage.getItem(KEY)) || ["idealo"]); }
+catch (e) { selected = new Set(["idealo"]); }
 
 const qInput = document.getElementById("q");
 const list = document.getElementById("list");
 
-const whoSel = document.getElementById("who");
+const whoCbs = [...document.querySelectorAll(".whoCb")];
 const maxpIn = document.getElementById("maxp");
-const mainSel = document.getElementById("mainShop");
-function fullQuery() {
+function whoList() { const l = whoCbs.filter(c => c.checked).map(c => c.value); return l.length ? l : [""]; }
+function fullQuery(who) {
   const base = qInput.value.trim();
-  return (whoSel.value ? whoSel.value + " " : "") + base;
+  return (who ? who + " " : "") + base;
 }
-function buildUrl(shop) {
-  let u = shop.url.replace("{q}", encodeURIComponent(fullQuery()));
+function buildUrl(shop, who) {
+  let u = shop.url.replace("{q}", encodeURIComponent(fullQuery(who === undefined ? whoList()[0] : who)));
   const mp = parseInt(maxpIn.value, 10);
   if (shop.id === "google" && mp > 0) u += "&tbs=" + encodeURIComponent("mr:1,price:1,ppr_max:" + mp);
   return u;
 }
 // Einstellungen merken
 const SKEY = "onlineEinkauf.settings";
-try { const st = JSON.parse(localStorage.getItem(SKEY)) || {}; whoSel.value = st.who || ""; maxpIn.value = st.maxp || ""; mainSel.value = st.main || "idealo"; } catch (e) {}
-function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify({ who: whoSel.value, maxp: maxpIn.value, main: mainSel.value })); } catch (e) {} render(); }
-[whoSel, maxpIn, mainSel].forEach(el => el.addEventListener("change", saveSettings));
+try { const st = JSON.parse(localStorage.getItem(SKEY)) || {}; (st.who || []).forEach(w => { const c = whoCbs.find(x => x.value === w); if (c) c.checked = true; }); maxpIn.value = st.maxp || ""; } catch (e) {}
+function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify({ who: whoCbs.filter(c => c.checked).map(c => c.value), maxp: maxpIn.value })); } catch (e) {} render(); }
+whoCbs.forEach(el => el.addEventListener("change", saveSettings));
 maxpIn.addEventListener("input", saveSettings);
 
 // Suchverlauf
@@ -182,19 +184,15 @@ function render() {
 }
 
 qInput.addEventListener("input", render);
-document.getElementById("form").addEventListener("submit", e => {
-  e.preventDefault();
+function openSelected() {
   if (!qInput.value.trim()) { qInput.focus(); return; }
-  render();
-  // "Suchen" startet direkt den gewählten Preisvergleich
   addHist(qInput.value.trim());
-  window.open(buildUrl(ALL.find(s => s.id === mainSel.value)), "_blank", "noopener");
-  list.scrollIntoView({ behavior: "smooth" });
-});
-document.getElementById("openAll").addEventListener("click", () => {
-  if (!qInput.value.trim()) { qInput.focus(); return; }
-  ALL.filter(s => selected.has(s.id)).forEach(s => window.open(buildUrl(s), "_blank", "noopener"));
-});
+  const shops = ALL.filter(x => selected.has(x.id));
+  if (!shops.length) { alert("Bitte mindestens einen Shop ankreuzen."); return; }
+  for (const w of whoList()) for (const sh of shops) window.open(buildUrl(sh, w), "_blank", "noopener");
+}
+document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); render(); openSelected(); });
+document.getElementById("openAll").addEventListener("click", openSelected);
 document.getElementById("selAll").addEventListener("click", () => { selected = new Set(ALL.map(s => s.id)); save(); render(); });
 document.getElementById("selNone").addEventListener("click", () => { selected = new Set(); save(); render(); });
 
