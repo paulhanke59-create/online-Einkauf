@@ -38,9 +38,9 @@
 <main>
   <form id="form">
     <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off" autofocus>
-    <button type="submit">Los</button>
+    <button type="submit">Suchen</button>
   </form>
-  <p class="hint">Tippe einen Shop an, um dort direkt die fertige Suche zu öffnen. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
+  <p class="hint">„Suchen“ öffnet den Preisvergleich bei idealo. Mit einem Tipp auf einen Shop öffnest du dort die fertige Suche. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
 
   <div id="list"></div>
 
@@ -55,7 +55,7 @@
 </main>
 
 <script>
-const VERSION = "0.1";
+const VERSION = "0.2";
 document.getElementById("version").textContent = "v" + VERSION;
 
 // {q} wird durch den URL-kodierten Suchbegriff ersetzt
@@ -120,7 +120,14 @@ function render() {
 }
 
 qInput.addEventListener("input", render);
-document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); render(); });
+document.getElementById("form").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!qInput.value.trim()) { qInput.focus(); return; }
+  render();
+  // "Los" startet direkt den Preisvergleich bei idealo (zeigt Preise vieler Händler)
+  window.open(buildUrl(ALL.find(s => s.id === "idealo")), "_blank", "noopener");
+  list.scrollIntoView({ behavior: "smooth" });
+});
 document.getElementById("openAll").addEventListener("click", () => {
   if (!qInput.value.trim()) { qInput.focus(); return; }
   ALL.filter(s => selected.has(s.id)).forEach(s => window.open(buildUrl(s), "_blank", "noopener"));
