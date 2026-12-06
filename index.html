@@ -60,6 +60,7 @@
     <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off">
     <button type="submit">Suchen</button>
   </form>
+  <div id="out"></div>
   <div class="opts">
     <div class="who">
       <label class="tick"><input type="checkbox" class="whoCb" value="Herren"> Herren</label>
@@ -76,7 +77,6 @@
   <div class="chips" id="history"></div>
   <p class="hint">Kreuze an, wo gesucht werden soll (Shops und Herren/Damen/Kinder). „Suchen“ öffnet alle angekreuzten Shops, ein Tipp auf einen Shop-Namen nur diesen.</p>
 
-  <div id="out"></div>
   <div id="list"></div>
 
   <div class="actions">
@@ -90,7 +90,7 @@
 </main>
 
 <script>
-const VERSION = "1.0";
+const VERSION = "1.1";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -218,6 +218,7 @@ function renderFilters() {
   const n = fWords().length;
   document.getElementById("fsum").textContent = "Kategorie & Filter" + (n ? " (" + n + " gewählt)" : "");
 }
+function hasSearch() { return qInput.value.trim() !== "" || fWords().length > 0 || whoCbs.some(c => c.checked); }
 function whoList() { const l = whoCbs.filter(c => c.checked).map(c => c.value); return l.length ? l : [""]; }
 function fullQuery(who) {
   const base = qInput.value.trim();
@@ -251,7 +252,7 @@ function renderHist() {
   const box = document.getElementById("history"); box.innerHTML = "";
   for (const q of getHist()) {
     const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = q;
-    b.addEventListener("click", () => { qInput.value = q; render(); qInput.focus(); });
+    b.addEventListener("click", () => { qInput.value = q; fsel = {}; fSave(); whoCbs.forEach(c => c.checked = false); saveSettings(); });
     box.append(b);
   }
 }
@@ -259,7 +260,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify([...selected]))
 
 function render() {
   list.innerHTML = "";
-  const hasQuery = qInput.value.trim() !== "";
+  const hasQuery = hasSearch();
   for (const g of GROUPS) {
     const h = document.createElement("div");
     h.className = "group"; h.textContent = g.name;
@@ -284,10 +285,10 @@ function render() {
 qInput.addEventListener("input", render);
 function openSelected() {
   const out = document.getElementById("out");
-  if (!qInput.value.trim()) { out.innerHTML = '<div class="box"><p>Bitte zuerst einen Suchbegriff eingeben.</p></div>'; return; }
-  addHist(qInput.value.trim());
+  if (!hasSearch()) { out.innerHTML = '<div class="box"><p>Bitte einen Suchbegriff eingeben oder unten eine Kategorie bzw. einen Filter wählen.</p></div>'; out.scrollIntoView({ block: "start" }); return; }
+  addHist(fullQuery(""));
   const shops = ALL.filter(x => selected.has(x.id));
-  if (!shops.length) { out.innerHTML = '<div class="box"><p>Bitte unten mindestens einen Shop ankreuzen.</p></div>'; return; }
+  if (!shops.length) { out.innerHTML = '<div class="box"><p>Bitte unten mindestens einen Shop ankreuzen.</p></div>'; out.scrollIntoView({ block: "start" }); return; }
   const jobs = [];
   for (const w of whoList()) for (const sh of shops) jobs.push({ label: sh.name + (w ? " (" + w + ")" : ""), url: buildUrl(sh, w) });
   // Das erste Fenster darf der Browser öffnen, weitere blockiert er auf dem Handy oft: dafür gibt es die Links.
@@ -299,7 +300,7 @@ function openSelected() {
   const rest = first === null ? jobs : jobs.slice(1);
   html += rest.map(j => '<a class="lnk" target="_blank" rel="noopener" href="' + j.url + '">' + j.label + ' öffnen</a>').join("");
   out.innerHTML = html + "</div>";
-  out.scrollIntoView({ behavior: "smooth" });
+  out.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); qInput.blur(); if (document.activeElement) document.activeElement.blur(); render(); openSelected(); });
 document.getElementById("openAll").addEventListener("click", openSelected);
