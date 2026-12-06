@@ -25,6 +25,13 @@
   .opts label { font-size:.75rem; color:var(--muted); display:flex; flex-direction:column; gap:2px; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
   .chip { background:#fff; color:var(--accent); border:1px solid var(--accent); border-radius:16px; padding:6px 12px; font-size:.85rem; }
+  details.filters { margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:4px 12px 10px; }
+  details.filters summary { cursor:pointer; font-weight:600; padding:8px 0; }
+  .fgroup { margin-top:8px; }
+  .fgroup b { display:block; font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin-bottom:4px; }
+  .fchips { display:flex; flex-wrap:wrap; gap:6px; }
+  .fchip { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:16px; padding:7px 12px; font-size:.9rem; }
+  .fchip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   .hint { color:var(--muted); font-size:.85rem; margin:8px 2px 16px; }
   .group { margin:18px 0 6px; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .shops { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
@@ -59,6 +66,9 @@
       <input type="number" id="maxp" inputmode="numeric" min="0" placeholder="z. B. 100">
     </label>
   </div>
+  <details class="filters" id="filters"><summary id="fsum">Filter: Art, Farbe, Material</summary><div id="fbody"></div>
+    <p class="hint" style="margin:10px 0 0">Die Auswahl wird als Suchwörter angehängt. Die Größe wählst du danach im Shop selbst, das lässt sich über den Link nicht zuverlässig vorgeben.</p>
+  </details>
   <div class="chips" id="history"></div>
   <p class="hint">Kreuze an, wo gesucht werden soll (Shops und Herren/Damen/Kinder). „Suchen“ öffnet alle angekreuzten Shops, ein Tipp auf einen Shop-Namen nur diesen.</p>
 
@@ -75,7 +85,7 @@
 </main>
 
 <script>
-const VERSION = "0.5";
+const VERSION = "0.6";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -123,10 +133,40 @@ const list = document.getElementById("list");
 
 const whoCbs = [...document.querySelectorAll(".whoCb")];
 const maxpIn = document.getElementById("maxp");
+const FILTERS = [
+  { id: "art", name: "Art", single: true, items: ["Pullover","Rollkragenpullover","Strickjacke","Jacke","Mantel","Hemd","T-Shirt","Hose","Jeans","Kleid","Schuhe","Sneaker"] },
+  { id: "farbe", name: "Farbe", items: ["Schwarz","Blau","Dunkelblau","Grau","Weiß","Grün","Rot","Braun","Beige"] },
+  { id: "material", name: "Material", items: ["Wolle","Baumwolle","Kaschmir","Merino","Leder","Leinen"] },
+];
+let fsel = {};
+try { fsel = JSON.parse(localStorage.getItem("onlineEinkauf.filters")) || {}; } catch (e) {}
+function fSave() { try { localStorage.setItem("onlineEinkauf.filters", JSON.stringify(fsel)); } catch (e) {} }
+function fWords() { return FILTERS.flatMap(g => fsel[g.id] || []); }
+function renderFilters() {
+  const body = document.getElementById("fbody"); body.innerHTML = "";
+  for (const g of FILTERS) {
+    const wrap = document.createElement("div"); wrap.className = "fgroup";
+    wrap.innerHTML = "<b>" + g.name + "</b>";
+    const row = document.createElement("div"); row.className = "fchips";
+    for (const it of g.items) {
+      const on = (fsel[g.id] || []).includes(it);
+      const b = document.createElement("button"); b.type = "button"; b.className = "fchip" + (on ? " on" : ""); b.textContent = it;
+      b.addEventListener("click", () => {
+        const cur = fsel[g.id] || [];
+        fsel[g.id] = on ? cur.filter(x => x !== it) : (g.single ? [it] : [...cur, it]);
+        fSave(); renderFilters(); render();
+      });
+      row.append(b);
+    }
+    wrap.append(row); body.append(wrap);
+  }
+  const n = fWords().length;
+  document.getElementById("fsum").textContent = "Filter: Art, Farbe, Material" + (n ? " (" + n + " gewählt)" : "");
+}
 function whoList() { const l = whoCbs.filter(c => c.checked).map(c => c.value); return l.length ? l : [""]; }
 function fullQuery(who) {
   const base = qInput.value.trim();
-  return (who ? who + " " : "") + base;
+  return [who, ...fWords(), base].filter(Boolean).join(" ");
 }
 function buildUrl(shop, who) {
   let u = shop.url.replace("{q}", encodeURIComponent(fullQuery(who === undefined ? whoList()[0] : who)));
@@ -198,6 +238,7 @@ document.getElementById("selNone").addEventListener("click", () => { selected = 
 
 render();
 renderHist();
+renderFilters();
 </script>
 </body>
 </html>
