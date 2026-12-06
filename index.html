@@ -32,6 +32,10 @@
   .fchips { display:flex; flex-wrap:wrap; gap:6px; }
   .fchip { border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:16px; padding:7px 12px; font-size:.9rem; }
   .fchip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #out { margin-top:14px; }
+  #out .box { background:#fff; border:2px solid var(--accent); border-radius:10px; padding:10px 12px; }
+  #out .box p { margin:0 0 8px; font-size:.9rem; }
+  #out .lnk { display:block; padding:12px; margin-top:6px; background:var(--accent); color:#fff; text-decoration:none; border-radius:8px; font-weight:600; }
   .hint { color:var(--muted); font-size:.85rem; margin:8px 2px 16px; }
   .group { margin:18px 0 6px; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .shops { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
@@ -72,6 +76,7 @@
   <div class="chips" id="history"></div>
   <p class="hint">Kreuze an, wo gesucht werden soll (Shops und Herren/Damen/Kinder). „Suchen“ öffnet alle angekreuzten Shops, ein Tipp auf einen Shop-Namen nur diesen.</p>
 
+  <div id="out"></div>
   <div id="list"></div>
 
   <div class="actions">
@@ -85,7 +90,7 @@
 </main>
 
 <script>
-const VERSION = "0.8";
+const VERSION = "0.9";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -278,11 +283,23 @@ function render() {
 
 qInput.addEventListener("input", render);
 function openSelected() {
-  if (!qInput.value.trim()) { qInput.focus(); return; }
+  const out = document.getElementById("out");
+  if (!qInput.value.trim()) { out.innerHTML = '<div class="box"><p>Bitte zuerst einen Suchbegriff eingeben.</p></div>'; qInput.focus(); return; }
   addHist(qInput.value.trim());
   const shops = ALL.filter(x => selected.has(x.id));
-  if (!shops.length) { alert("Bitte mindestens einen Shop ankreuzen."); return; }
-  for (const w of whoList()) for (const sh of shops) window.open(buildUrl(sh, w), "_blank", "noopener");
+  if (!shops.length) { out.innerHTML = '<div class="box"><p>Bitte unten mindestens einen Shop ankreuzen.</p></div>'; return; }
+  const jobs = [];
+  for (const w of whoList()) for (const sh of shops) jobs.push({ label: sh.name + (w ? " (" + w + ")" : ""), url: buildUrl(sh, w) });
+  // Das erste Fenster darf der Browser öffnen, weitere blockiert er auf dem Handy oft: dafür gibt es die Links.
+  const first = window.open(jobs[0].url, "_blank");
+  if (first) { try { first.opener = null; } catch (e) {} }
+  let html = '<div class="box"><p>Gesucht: <b>' + fullQuery(whoList()[0]).replace(/</g, "&lt;") + '</b></p>';
+  if (first === null) html += '<p>Dein Browser hat das Fenster blockiert. Tippe auf die Knöpfe:</p>';
+  else if (jobs.length > 1) html += '<p>Weitere Suchen zum Antippen:</p>';
+  const rest = first === null ? jobs : jobs.slice(1);
+  html += rest.map(j => '<a class="lnk" target="_blank" rel="noopener" href="' + j.url + '">' + j.label + ' öffnen</a>').join("");
+  out.innerHTML = html + "</div>";
+  out.scrollIntoView({ behavior: "smooth" });
 }
 document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); render(); openSelected(); });
 document.getElementById("openAll").addEventListener("click", openSelected);
