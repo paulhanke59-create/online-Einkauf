@@ -16,6 +16,12 @@
   form { display:flex; gap:8px; }
   input[type=search] { flex:1; font-size:1.05rem; padding:12px; border:1px solid var(--line); border-radius:10px; min-width:0; }
   button { font-size:1rem; padding:12px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  .opts { display:flex; gap:8px; margin:10px 0 0; flex-wrap:wrap; }
+  .opts select, .opts input { font-size:.95rem; padding:9px; border:1px solid var(--line); border-radius:10px; background:#fff; min-width:0; }
+  .opts input { width:110px; }
+  .opts label { font-size:.75rem; color:var(--muted); display:flex; flex-direction:column; gap:2px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .chip { background:#fff; color:var(--accent); border:1px solid var(--accent); border-radius:16px; padding:6px 12px; font-size:.85rem; }
   .hint { color:var(--muted); font-size:.85rem; margin:8px 2px 16px; }
   .group { margin:18px 0 6px; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   .shops { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
@@ -40,7 +46,19 @@
     <input type="search" id="q" placeholder="z. B. Pullover Herren Wolle" autocomplete="off" autofocus>
     <button type="submit">Suchen</button>
   </form>
-  <p class="hint">„Suchen“ öffnet den Preisvergleich bei idealo. Mit einem Tipp auf einen Shop öffnest du dort die fertige Suche. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
+  <div class="opts">
+    <label>Für wen
+      <select id="who"><option value="">egal</option><option>Herren</option><option>Damen</option><option>Kinder</option></select>
+    </label>
+    <label>Max. Preis € (Google Shopping)
+      <input type="number" id="maxp" inputmode="numeric" min="0" placeholder="z. B. 100">
+    </label>
+    <label>„Suchen“ öffnet
+      <select id="mainShop"><option value="idealo">idealo</option><option value="google">Google Shopping</option><option value="billiger">billiger.de</option></select>
+    </label>
+  </div>
+  <div class="chips" id="history"></div>
+  <p class="hint">„Suchen“ öffnet den gewählten Preisvergleich. Mit einem Tipp auf einen Shop öffnest du dort die fertige Suche. Mit den Haken wählst du aus, welche Shops „Alle öffnen“ nutzt.</p>
 
   <div id="list"></div>
 
@@ -55,7 +73,7 @@
 </main>
 
 <script>
-const VERSION = "0.3";
+const VERSION = "0.4";
 const vBtn = document.getElementById("version");
 vBtn.textContent = "v" + VERSION + " \u21bb";
 vBtn.addEventListener("click", async () => {
@@ -101,8 +119,41 @@ catch (e) { selected = new Set(ALL.map(s => s.id)); }
 const qInput = document.getElementById("q");
 const list = document.getElementById("list");
 
+const whoSel = document.getElementById("who");
+const maxpIn = document.getElementById("maxp");
+const mainSel = document.getElementById("mainShop");
+function fullQuery() {
+  const base = qInput.value.trim();
+  return (whoSel.value ? whoSel.value + " " : "") + base;
+}
 function buildUrl(shop) {
-  return shop.url.replace("{q}", encodeURIComponent(qInput.value.trim()));
+  let u = shop.url.replace("{q}", encodeURIComponent(fullQuery()));
+  const mp = parseInt(maxpIn.value, 10);
+  if (shop.id === "google" && mp > 0) u += "&tbs=" + encodeURIComponent("mr:1,price:1,ppr_max:" + mp);
+  return u;
+}
+// Einstellungen merken
+const SKEY = "onlineEinkauf.settings";
+try { const st = JSON.parse(localStorage.getItem(SKEY)) || {}; whoSel.value = st.who || ""; maxpIn.value = st.maxp || ""; mainSel.value = st.main || "idealo"; } catch (e) {}
+function saveSettings() { try { localStorage.setItem(SKEY, JSON.stringify({ who: whoSel.value, maxp: maxpIn.value, main: mainSel.value })); } catch (e) {} render(); }
+[whoSel, maxpIn, mainSel].forEach(el => el.addEventListener("change", saveSettings));
+maxpIn.addEventListener("input", saveSettings);
+
+// Suchverlauf
+const HKEY = "onlineEinkauf.history";
+function getHist() { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch (e) { return []; } }
+function addHist(q) {
+  const h = [q, ...getHist().filter(x => x !== q)].slice(0, 8);
+  try { localStorage.setItem(HKEY, JSON.stringify(h)); } catch (e) {}
+  renderHist();
+}
+function renderHist() {
+  const box = document.getElementById("history"); box.innerHTML = "";
+  for (const q of getHist()) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = q;
+    b.addEventListener("click", () => { qInput.value = q; render(); qInput.focus(); });
+    box.append(b);
+  }
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify([...selected])); } catch (e) {} }
 
@@ -135,8 +186,9 @@ document.getElementById("form").addEventListener("submit", e => {
   e.preventDefault();
   if (!qInput.value.trim()) { qInput.focus(); return; }
   render();
-  // "Los" startet direkt den Preisvergleich bei idealo (zeigt Preise vieler Händler)
-  window.open(buildUrl(ALL.find(s => s.id === "idealo")), "_blank", "noopener");
+  // "Suchen" startet direkt den gewählten Preisvergleich
+  addHist(qInput.value.trim());
+  window.open(buildUrl(ALL.find(s => s.id === mainSel.value)), "_blank", "noopener");
   list.scrollIntoView({ behavior: "smooth" });
 });
 document.getElementById("openAll").addEventListener("click", () => {
@@ -147,6 +199,7 @@ document.getElementById("selAll").addEventListener("click", () => { selected = n
 document.getElementById("selNone").addEventListener("click", () => { selected = new Set(); save(); render(); });
 
 render();
+renderHist();
 </script>
 </body>
 </html>
